@@ -24,6 +24,7 @@ function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/demonstracao" element={<Login key="demonstracao" demonstracao />} />
           <Route path="/acesso-negado" element={<AcessoNegado />} />
 
           <Route path="/*" element={
