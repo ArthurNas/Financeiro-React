@@ -1,7 +1,9 @@
 import api from '../lib/api';
 
 const aporteService = {
+  criar: (dados) => api.post('/aporte', dados),
   listar: (params) => api.get('/aporte', { params }),
+  carteira: () => api.get('/aporte/carteira'),
   dashboard: () => api.get('/aporte/dashboard'),
   evolucaoDetalhada: () => api.get('/aporte/evolucao-detalhada'),
   evolucaoSemTicker: () => api.get('/aporte/evolucao-sem-ticker'),
