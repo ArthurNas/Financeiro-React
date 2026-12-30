@@ -25,6 +25,16 @@ jobs:
           npm ci
           npm run build
 
+      - name: Limpar build anterior na VPS (preservando o volume do nginx-proxy)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            mkdir -p /app/financeiro/dist
+            rm -rf /app/financeiro/dist/*
+
       - name: Enviar Build (dist) para a VPS
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -34,13 +44,13 @@ jobs:
           source: "dist/*"
           target: "/app/financeiro/dist"
           strip_components: 1
+          rm: false
 
-      - name: Recarregar Nginx
+      - name: Ajustar permissões do build na VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
           script: |
-            cd /app/financeiro
-            docker compose restart frontend-react
+            chmod -R 755 /app/financeiro/dist
