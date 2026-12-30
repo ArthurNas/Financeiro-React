@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { TrendingUp, DollarSign, ArrowUp, ArrowDown, Bell, CheckCircle2, ChevronDown, ChevronUp, Trash2, Eye, EyeOff } from 'lucide-react';
+import { TrendingUp, DollarSign, ArrowUp, ArrowDown, Bell, CheckCircle2, ChevronDown, ChevronUp, Trash2, Eye, EyeOff, ChevronRight } from 'lucide-react';
 import despesaService from '../../service/despesaService';
 import projecaoService from '../../service/projecaoService';
 import projecaoProventoService from '../../service/projecaoProventoService';
 import ResumoOrcamentoWidget from '../../components/ResumoOrcamentoWidget';
 import InputMoeda from '../../components/InputMoeda';
 import ConfirmModal from '../../components/confirmModal';
+import ValorReservadoModal from '../../components/ValorReservadoModal';
 import { useValoresVisiveis } from '../../hooks/useValoresVisiveis';
 import api from '../../lib/api';
 
@@ -21,6 +22,7 @@ const Home = () => {
   const [projecaoProventoEdits, setProjecaoProventoEdits] = useState({});
   const [alertasAbertos, setAlertasAbertos] = useState(false);
   const [alertasProventosAbertos, setAlertasProventosAbertos] = useState(false);
+  const [modalReservadoAberto, setModalReservadoAberto] = useState(false);
   const [confirmModal, setConfirmModal] = useState({
     open: false,
     title: '',
@@ -36,6 +38,7 @@ const Home = () => {
     saldoLivreProjetado: 0,
     saldoReservado: 0,
     totalReceitasMes: 0,
+    detalhesReservado: [],
   });
   const [filtro, setFiltro] = useState({ 
     mes: String(new Date().getMonth() + 1).padStart(2, '0'), 
@@ -540,22 +543,27 @@ const Home = () => {
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+            <button
+              type="button"
+              onClick={() => setModalReservadoAberto(true)}
+              className="group w-full cursor-pointer rounded-xl border border-gray-100 bg-white p-5 text-left shadow-sm transition-all hover:border-amber-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-amber-400"
+            >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase">Valor Reservado</p>
-                  <p className={`text-2xl font-bold mt-1 ${saldoReservado >= 0 ? 'text-amber-600' : 'text-red-600'}`}>
+                  <p className="text-xs font-semibold uppercase text-gray-500">Valor Reservado</p>
+                  <p className={`mt-1 text-2xl font-bold ${saldoReservado >= 0 ? 'text-amber-600' : 'text-red-600'}`}>
                     {formatarValorGrande(saldoReservado)}
                   </p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    Projetado {formatarValorGrande(totalEstimado)}
+                  <p className="mt-1 flex items-center gap-1 text-xs text-gray-400 group-hover:text-amber-600 transition-colors">
+                    <span>Projetado {formatarValorGrande(totalEstimado)} • Ver detalhes</span>
+                    <ChevronRight size={14} className="transition-transform group-hover:translate-x-0.5" />
                   </p>
                 </div>
-                <div className={`p-3 rounded-lg ${saldoReservado >= 0 ? 'bg-amber-50' : 'bg-red-50'}`}>
+                <div className={`rounded-lg p-3 transition-colors ${saldoReservado >= 0 ? 'bg-amber-50 group-hover:bg-amber-100' : 'bg-red-50 group-hover:bg-red-100'}`}>
                   <DollarSign className={saldoReservado >= 0 ? 'text-amber-500' : 'text-red-500'} size={24} />
                 </div>
               </div>
-            </div>
+            </button>
 
             <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
               <div className="flex items-center justify-between">
@@ -654,6 +662,14 @@ const Home = () => {
           )}
         </>
       )}
+      <ValorReservadoModal
+        isOpen={modalReservadoAberto}
+        onClose={() => setModalReservadoAberto(false)}
+        periodoLabel={nomeMes ? `${nomeMes} de ${filtro.ano}` : `Ano de ${filtro.ano}`}
+        detalhesTipos={resumoHome.detalhesReservado || []}
+        projecoes={projecoes}
+        valoresVisiveis={valoresVisiveis}
+      />
       <ConfirmModal
         isOpen={confirmModal.open}
         title={confirmModal.title}
