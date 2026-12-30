@@ -15,9 +15,11 @@ import {
 
 const hoje = new Date().toISOString().split('T')[0];
 
-export default function AporteFormModal({ aporte, onClose, onSave }) {
+export default function AporteFormModal({ aporte, registrarVenda, posicoes = [], onClose, onSave }) {
   const isEdit = Boolean(aporte?.id);
   const vinculadoADespesa = Boolean(aporte?.despesaOrigemId);
+  const venda = registrarVenda || aporte?.operacao === 'VENDA';
+  const [bonificacao, setBonificacao] = useState(aporte?.operacao === 'BONIFICACAO');
 
   const [tipoAtivo, setTipoAtivo] = useState(aporte?.tipoAtivo || 'ACAO');
   const [descricao, setDescricao] = useState(aporte?.descricao || '');
@@ -77,19 +79,22 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
 
   const rv = isRendaVariavel(tipoAtivo);
   const rf = isRendaFixa(tipoAtivo);
+  const operacao = venda ? 'VENDA' : rv && bonificacao ? 'BONIFICACAO' : null;
 
   const qtdNum = parseFloat(String(quantidade).replace(',', '.')) || 0;
   const precoNum = parseFloat(String(precoUnitario).replace(',', '.')) || 0;
   const custosNum = parseFloat(String(custosOperacionais).replace(',', '.')) || 0;
-  const calculado = qtdNum > 0 && precoNum > 0 ? Number((qtdNum * precoNum + custosNum).toFixed(2)) : 0;
+  const calculado = qtdNum > 0 && precoNum > 0
+    ? Number((qtdNum * precoNum + (venda ? -custosNum : custosNum)).toFixed(2))
+    : 0;
   const valorNum = Number(valor) || 0;
   const diferenca = calculado > 0 ? calculado - valorNum : 0;
 
   useEffect(() => {
-    if (!vinculadoADespesa && rv && !valorEditadoManualmente && calculado > 0) {
+    if (!operacao && !vinculadoADespesa && rv && !valorEditadoManualmente && calculado > 0) {
       setValor(calculado);
     }
-  }, [calculado, rv, valorEditadoManualmente, vinculadoADespesa]);
+  }, [calculado, operacao, rv, valorEditadoManualmente, vinculadoADespesa]);
 
   const indexadorMeta = INDEXADORES.find((i) => i.value === indexador) || INDEXADORES[0];
 
@@ -97,14 +102,23 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
     e.preventDefault();
     setErro('');
 
-    const valorFinal = vinculadoADespesa
+    const valorFinal = operacao ? 0 : vinculadoADespesa
       ? Number(aporte.valor)
       : valorNum > 0
       ? valorNum
       : calculado;
 
-    if (!vinculadoADespesa && (!valorFinal || valorFinal <= 0)) {
+    if (!operacao && !vinculadoADespesa && (!valorFinal || valorFinal <= 0)) {
       setErro('Informe um valor maior que zero para o aporte.');
+      return;
+    }
+
+    if (operacao && (!ticker.trim() || qtdNum <= 0)) {
+      setErro('Informe o ticker e uma quantidade maior que zero.');
+      return;
+    }
+    if (venda && calculado <= 0) {
+      setErro('Informe um preço válido e custos menores que o valor bruto da venda.');
       return;
     }
 
@@ -126,13 +140,14 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
         tipoAtivo,
         ticker: !rf && ticker.trim() ? ticker.trim().toUpperCase() : null,
         quantidade: !rf && quantidade !== '' ? parseFloat(String(quantidade).replace(',', '.')) : null,
-        precoUnitario: !rf && precoUnitario !== '' ? parseFloat(String(precoUnitario).replace(',', '.')) : null,
-        custosOperacionais: !rf && custosOperacionais !== '' ? parseFloat(String(custosOperacionais).replace(',', '.')) : null,
+        precoUnitario: !rf && !bonificacao && precoUnitario !== '' ? precoNum : null,
+        custosOperacionais: !rf && !bonificacao && custosOperacionais !== '' ? custosNum : null,
         instituicao: instituicao.trim() || null,
         indexador: rf ? indexador || null : null,
         taxaRendimento: rf && taxaParsed !== null && !Number.isNaN(taxaParsed) ? taxaParsed : null,
         dataVencimento: rf && !liquidezDiaria && dataVencimento ? dataVencimento : null,
-        objetivoId: objetivoId || null,
+        objetivoId: operacao ? null : objetivoId || null,
+        operacao,
       };
 
       if (isEdit) {
@@ -166,13 +181,13 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
         <div className="flex items-start justify-between border-b border-gray-100 p-5">
           <div>
             <h2 className="text-lg font-bold text-gray-800">
-              {isEdit ? 'Editar Aporte' : 'Novo Aporte Avulso'}
+              {venda ? (isEdit ? 'Editar venda' : 'Registrar venda') : isEdit ? 'Editar Aporte' : 'Novo Aporte Avulso'}
             </h2>
-            <p className="text-xs text-gray-500">
+            {!venda && <p className="text-xs text-gray-500">
               {isEdit
                 ? 'Atualize os dados do investimento ou vincule a um objetivo'
                 : 'Registre investimentos atuais ou antigos sem precisar criar uma despesa'}
-            </p>
+            </p>}
           </div>
           <button
             type="button"
@@ -207,13 +222,16 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
               Tipo de Investimento
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {TIPOS_ATIVO.map((item) => {
+              {TIPOS_ATIVO.filter((item) => !venda || isRendaVariavel(item.value)).map((item) => {
                 const ativo = tipoAtivo === item.value;
                 return (
                   <button
                     key={item.value}
                     type="button"
-                    onClick={() => setTipoAtivo(item.value)}
+                    onClick={() => {
+                      setTipoAtivo(item.value);
+                      if (!isRendaVariavel(item.value)) setBonificacao(false);
+                    }}
                     className={`cursor-pointer rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
                       ativo
                         ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
@@ -226,6 +244,13 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
               })}
             </div>
           </div>
+
+          {rv && !venda && !vinculadoADespesa && (
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <input type="checkbox" checked={bonificacao} onChange={(e) => setBonificacao(e.target.checked)} />
+              Bonificação
+            </label>
+          )}
 
           {/* Campos específicos por classe */}
           {rv && (
@@ -240,10 +265,18 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
                   <input
                     type="text"
                     value={ticker}
+                    required={Boolean(operacao)}
+                    list={venda ? 'tickers-venda' : undefined}
                     onChange={(e) => setTicker(e.target.value.toUpperCase())}
                     placeholder={tipoAtivo === 'FII' ? 'Ex: MXRF11, HGLG11' : 'Ex: ITSA4, PETR4'}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
+                  {venda && (
+                    <datalist id="tickers-venda">
+                      {posicoes.filter((posicao) => posicao.tipoAtivo === tipoAtivo && Number(posicao.quantidadeTotal) > 0)
+                        .map((posicao) => <option key={posicao.ticker} value={posicao.ticker} />)}
+                    </datalist>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-700">Corretora (opcional)</label>
@@ -257,54 +290,56 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className={bonificacao ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-3 gap-2.5'}>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-700">Quantidade</label>
                   <input
                     type="number"
-                    step="any"
+                    step={operacao ? '0.01' : 'any'}
                     min="0"
+                    required={Boolean(operacao)}
                     value={quantidade}
                     onChange={(e) => setQuantidade(e.target.value)}
                     placeholder="0"
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
-                <div>
+                {!bonificacao && <div>
                   <label className="mb-1 block text-xs font-medium text-gray-700">Preço Unit.</label>
                   <input
                     type="number"
-                    step="any"
+                    step={venda ? '0.01' : 'any'}
                     min="0"
+                    required={venda}
                     value={precoUnitario}
                     onChange={(e) => setPrecoUnitario(e.target.value)}
                     placeholder="0,00"
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                </div>
-                <div>
+                </div>}
+                {!bonificacao && <div>
                   <label className="mb-1 block text-xs font-medium text-gray-700">Custos</label>
                   <input
                     type="number"
-                    step="any"
+                    step={venda ? '0.01' : 'any'}
                     min="0"
                     value={custosOperacionais}
                     onChange={(e) => setCustosOperacionais(e.target.value)}
                     placeholder="0,00"
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                </div>
+                </div>}
               </div>
 
-              {calculado > 0 && (
+              {!bonificacao && calculado > 0 && (
                 <div className="rounded-lg border border-gray-200 bg-white p-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-gray-500">
-                      Qtd × Preço {custosNum > 0 ? '+ Custos' : ''} =
+                      {venda ? 'Valor líquido da venda' : `Qtd × Preço ${custosNum > 0 ? '+ Custos' : ''} =`}
                     </span>
                     <span className="font-bold text-gray-800">{formatarMoeda(calculado)}</span>
                   </div>
-                  {!vinculadoADespesa && Math.abs(diferenca) > 0.01 && (
+                  {!operacao && !vinculadoADespesa && Math.abs(diferenca) > 0.01 && (
                     <div className="mt-1.5 flex items-center justify-between text-xs">
                       <span className="text-gray-500">
                         Diferença:{' '}
@@ -458,11 +493,13 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
+              {!venda && <div>
                 <label className="mb-1 block text-xs font-medium text-gray-700">
                   Valor Total Investido
                 </label>
-                {vinculadoADespesa ? (
+                {bonificacao ? (
+                  <div className="rounded-lg bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-700">{formatarMoeda(0)}</div>
+                ) : vinculadoADespesa ? (
                   <div className="rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-sm font-semibold text-green-700">
                     {formatarMoeda(aporte.valor)}
                   </div>
@@ -476,10 +513,10 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
                     }}
                   />
                 )}
-              </div>
+              </div>}
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-gray-700">Data do Aporte</label>
+                <label className="mb-1 block text-xs font-medium text-gray-700">{venda ? 'Data da venda' : 'Data do aporte'}</label>
                 <input
                   type="date"
                   value={data}
@@ -490,7 +527,7 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
               </div>
             </div>
 
-            <div>
+            {!operacao && <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-gray-700">
                 <Target size={13} /> Objetivo (opcional)
               </label>
@@ -506,7 +543,7 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -525,7 +562,7 @@ export default function AporteFormModal({ aporte, onClose, onSave }) {
             className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
           >
             {isEdit ? <Save size={17} /> : <Plus size={17} />}
-            {saving ? 'Salvando...' : isEdit ? 'Salvar alterações' : 'Registrar aporte'}
+            {saving ? 'Salvando...' : isEdit ? 'Salvar alterações' : venda ? 'Registrar venda' : 'Registrar aporte'}
           </button>
         </div>
       </form>

@@ -4,9 +4,10 @@ import objetivoService from '../../service/objetivoService';
 import {
   Trash2, TrendingUp, PiggyBank, Building2, Home, HelpCircle,
   X, Wallet, Plus, Target, Landmark, ShieldCheck, Layers,
-  PieChart, History, Edit2, Calendar, Sparkles, RefreshCw
+  PieChart, History, Edit2, Calendar, Sparkles, RefreshCw, ArrowUpRight
 } from 'lucide-react';
 import ConfirmModal from '../../components/confirmModal';
+import MessageModal from '../../components/messageModal';
 import AporteFormModal from '../../components/AporteFormModal';
 import EspeculacaoProventosTab from '../../components/EspeculacaoProventosTab';
 import {
@@ -228,6 +229,7 @@ function Aportes() {
   const [sincronizandoCotacoes, setSincronizandoCotacoes] = useState(false);
 
   const [confirmModal, setConfirmModal] = useState({ open: false, idParaExcluir: null });
+  const [erroExclusao, setErroExclusao] = useState('');
   const [formModal, setFormModal] = useState({ open: false, aporte: null });
   const [consumirModal, setConsumirModal] = useState({ open: false, objetivo: null });
   const [criarObjetivoModal, setCriarObjetivoModal] = useState(false);
@@ -278,7 +280,10 @@ function Aportes() {
     aporteService
       .excluir(id)
       .then(() => carregarDados(page))
-      .catch((err) => console.error('Erro ao deletar:', err));
+      .catch((err) => {
+        const mensagem = err.response?.data;
+        setErroExclusao(typeof mensagem === 'string' ? mensagem : 'Não foi possível excluir a movimentação.');
+      });
   };
 
   const handleConsumir = async (payload) => {
@@ -349,13 +354,22 @@ function Aportes() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setFormModal({ open: true, aporte: null })}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-100 transition hover:bg-blue-700 active:scale-95 cursor-pointer"
-            >
-              <Plus size={18} strokeWidth={2.5} /> Novo Aporte
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setFormModal({ open: true, aporte: null, registrarVenda: true })}
+                className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-50"
+              >
+                <ArrowUpRight size={18} /> Registrar venda
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormModal({ open: true, aporte: null })}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-100 transition hover:bg-blue-700 active:scale-95 cursor-pointer"
+              >
+                <Plus size={18} strokeWidth={2.5} /> Novo Aporte
+              </button>
+            </div>
           </div>
 
           {/* Navegação por abas */}
@@ -776,7 +790,11 @@ function Aportes() {
                                 <td className="p-3">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="text-sm font-medium text-gray-800">{a.descricao}</span>
-                                    {!a.despesaOrigemId && Number(a.valor) > 0 && (
+                                    {a.operacao ? (
+                                      <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-700">
+                                        {a.operacao === 'VENDA' ? 'Venda' : 'Bonificação'}
+                                      </span>
+                                    ) : !a.despesaOrigemId && Number(a.valor) > 0 && (
                                       <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-500">
                                         Avulso
                                       </span>
@@ -792,6 +810,8 @@ function Aportes() {
                                       <span>
                                         {Number(a.quantidade).toLocaleString('pt-BR')} × {formatarMoeda(a.precoUnitario)}
                                       </span>
+                                    ) : a.operacao === 'BONIFICACAO' ? (
+                                      <span>{Number(a.quantidade).toLocaleString('pt-BR')} un.</span>
                                     ) : null}
                                   </div>
                                 </td>
@@ -977,6 +997,8 @@ function Aportes() {
       {formModal.open && (
         <AporteFormModal
           aporte={formModal.aporte}
+          registrarVenda={formModal.registrarVenda}
+          posicoes={carteira?.posicoesRendaVariavel}
           onClose={() => setFormModal({ open: false, aporte: null })}
           onSave={() => {
             setFormModal({ open: false, aporte: null });
@@ -1002,11 +1024,13 @@ function Aportes() {
 
       <ConfirmModal
         isOpen={confirmModal.open}
-        title="Excluir Aporte"
-        message="Você tem certeza que deseja excluir este aporte?"
+        title="Excluir movimentação"
+        message="Você tem certeza que deseja excluir esta movimentação?"
         onClose={() => setConfirmModal({ open: false, idParaExcluir: null })}
         onConfirm={confirmarExclusao}
       />
+      <MessageModal isOpen={Boolean(erroExclusao)} type="error" message={erroExclusao}
+        onClose={() => setErroExclusao('')} />
     </div>
   );
 }
