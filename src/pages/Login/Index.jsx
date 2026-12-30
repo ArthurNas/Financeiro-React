@@ -1,15 +1,20 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Wallet, Lock, Mail, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import usuarioService from '../../service/usuarioService';
 import MessageModal from '../../components/messageModal';
 import { useAuth } from '../../components/AuthContext';
 
-export default function Login() {
+// Credenciais publicas, exclusivas da conta de demonstracao.
+const ACESSO_DEMONSTRACAO = { email: 'visitante@financeiro.art.br', password: '12345qQ!' };
+
+export default function Login({ demonstracao = false }) {
   const navigate = useNavigate();
   const { updateUserFromToken } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
-  const [credentials, setCredentials] = useState({ email: '', password: '' });
+  const [credentials, setCredentials] = useState(() => demonstracao
+    ? ACESSO_DEMONSTRACAO
+    : { email: '', password: '' });
   const [modal, setModal] = useState({ open: false, type: 'success', message: '' });
   const [loading, setLoading] = useState(false);
 
@@ -27,16 +32,20 @@ export default function Login() {
         senha: credentials.password 
     })
     .then(response => {
-      const { token } = response.data;
+      const { token, role } = response.data;
+      if (demonstracao && role !== 'TESTE') {
+        setModal({ open: true, type: 'error', message: 'A conta de demonstração precisa do perfil TESTE.' });
+        return;
+      }
       localStorage.setItem('token', token);
       updateUserFromToken(token);
       navigate('/');
     })
-    .catch(err => {
+    .catch(() => {
       setModal({ 
           open: true, 
           type: 'error', 
-          message: 'Email ou senha inválidos.' 
+          message: demonstracao ? 'Não foi possível entrar na demonstração.' : 'Email ou senha inválidos.'
         });
     })
     .finally(() => setLoading(false));
@@ -57,7 +66,7 @@ export default function Login() {
             Financeiro
           </h2>
           <p className="mt-2 text-sm text-gray-500">
-            Gerencie suas despesas de forma inteligente
+            {demonstracao ? 'Conta de demonstração' : 'Gerencie suas despesas de forma inteligente'}
           </p>
         </div>
 
@@ -73,6 +82,8 @@ export default function Login() {
                 <input name="email" type="email" required placeholder="seu@email.com"
                   className="appearance-none relative block w-full px-10 py-3 border border-gray-300 placeholder-gray-400 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all sm:text-sm"
                   onChange={handleChange}
+                  value={credentials.email}
+                  readOnly={demonstracao}
                 />
               </div>
             </div>
@@ -87,6 +98,8 @@ export default function Login() {
                 <input name="password" type={showPassword ? "text" : "password"} required placeholder="••••••••"
                   className="appearance-none relative block w-full px-10 py-3 border border-gray-300 placeholder-gray-400 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all sm:text-sm"
                   onChange={handleChange}
+                  value={credentials.password}
+                  readOnly={demonstracao}
                 />
                 <button type="button" className="absolute inset-y-0 right-0 pr-3 flex items-center"
                   onClick={() => setShowPassword(!showPassword)}
@@ -111,10 +124,15 @@ export default function Login() {
             <button type="submit" disabled={loading}
               className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-bold rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all shadow-lg shadow-blue-100 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {loading ? <LoaderCircle className="animate-spin h-5 w-5" /> : 'Entrar'}
+              {loading ? <LoaderCircle className="animate-spin h-5 w-5" /> : demonstracao ? 'Entrar na demonstração' : 'Entrar'}
             </button>
           </div>
         </form>
+        <div className="text-center text-sm">
+          <Link to={demonstracao ? '/login' : '/demonstracao'} className="font-medium text-blue-600 hover:text-blue-700">
+            {demonstracao ? 'Voltar para o login' : 'Experimentar a demonstração'}
+          </Link>
+        </div>
 {/*
         <div className="text-center mt-4">
           <p className="text-sm text-gray-600">
