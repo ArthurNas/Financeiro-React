@@ -4,10 +4,11 @@ import objetivoService from '../../service/objetivoService';
 import {
   Trash2, TrendingUp, PiggyBank, Building2, Home, HelpCircle,
   X, Wallet, Plus, Target, Landmark, ShieldCheck, Layers,
-  PieChart, History, Edit2, Calendar
+  PieChart, History, Edit2, Calendar, Sparkles, RefreshCw
 } from 'lucide-react';
 import ConfirmModal from '../../components/confirmModal';
 import AporteFormModal from '../../components/AporteFormModal';
+import EspeculacaoProventosTab from '../../components/EspeculacaoProventosTab';
 import {
   TIPOS_ATIVO,
   getTipoAtivoMeta,
@@ -215,6 +216,7 @@ function Aportes() {
   const [abaAtiva, setAbaAtiva] = useState('carteira');
   const [dashboard, setDashboard] = useState(null);
   const [carteira, setCarteira] = useState(null);
+  const [especulacao, setEspeculacao] = useState(null);
   const [aportes, setAportes] = useState([]);
   const [objetivos, setObjetivos] = useState([]);
   const [page, setPage] = useState(0);
@@ -223,6 +225,7 @@ function Aportes() {
   const [pageSize, setPageSize] = useState(10);
   const [filtroTipoAtivo, setFiltroTipoAtivo] = useState('');
   const [loading, setLoading] = useState(true);
+  const [sincronizandoCotacoes, setSincronizandoCotacoes] = useState(false);
 
   const [confirmModal, setConfirmModal] = useState({ open: false, idParaExcluir: null });
   const [formModal, setFormModal] = useState({ open: false, aporte: null });
@@ -238,10 +241,11 @@ function Aportes() {
         ...(tipoFiltro ? { tipoAtivo: tipoFiltro } : {}),
       };
 
-      const [resLista, resDash, resCarteira, resObjetivos] = await Promise.all([
+      const [resLista, resDash, resCarteira, resEspeculacao, resObjetivos] = await Promise.all([
         aporteService.listar(params),
         aporteService.dashboard(),
         aporteService.carteira(),
+        aporteService.especulacao(),
         objetivoService.listarAtivos(),
       ]);
 
@@ -251,6 +255,7 @@ function Aportes() {
       setPage(resLista.data.number || 0);
       setDashboard(resDash.data);
       setCarteira(resCarteira.data);
+      setEspeculacao(resEspeculacao.data);
       setObjetivos(resObjetivos.data || []);
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
@@ -292,6 +297,19 @@ function Aportes() {
       setFormModal({ open: true, aporte: res.data });
     } catch (err) {
       console.error('Erro ao buscar aporte:', err);
+    }
+  };
+
+  const handleSincronizarCotacoes = async () => {
+    setSincronizandoCotacoes(true);
+    try {
+      const res = await aporteService.sincronizarMercado();
+      if (res.data?.carteira) setCarteira(res.data.carteira);
+      if (res.data?.especulacao) setEspeculacao(res.data.especulacao);
+    } catch (err) {
+      console.error('Erro ao sincronizar cotações:', err);
+    } finally {
+      setSincronizandoCotacoes(false);
     }
   };
 
@@ -353,6 +371,17 @@ function Aportes() {
                 }`}
               >
                 <PieChart size={16} /> Carteira
+              </button>
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('especulacao')}
+                className={`inline-flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-semibold transition cursor-pointer ${
+                  abaAtiva === 'especulacao'
+                    ? 'bg-white text-blue-600 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-800'
+                }`}
+              >
+                <Sparkles size={16} /> Proventos
               </button>
               <button
                 type="button"
@@ -481,16 +510,29 @@ function Aportes() {
 
                 {/* Posição Consolidada — Renda Variável (Ações e FIIs) */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                  <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+                  <div className="p-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Building2 size={16} className="text-blue-600" />
                       <h2 className="text-sm font-semibold text-gray-600 uppercase">
                         Renda Variável (Ações e FIIs)
                       </h2>
                     </div>
-                    <span className="text-xs text-gray-400">
-                      {carteira?.posicoesRendaVariavel?.length || 0} ativo(s)
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {carteira?.posicoesRendaVariavel?.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={sincronizandoCotacoes}
+                          onClick={handleSincronizarCotacoes}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+                        >
+                          <RefreshCw size={12} className={sincronizandoCotacoes ? 'animate-spin' : ''} />
+                          {sincronizandoCotacoes ? 'Atualizando...' : 'Atualizar cotações'}
+                        </button>
+                      )}
+                      <span className="text-xs text-gray-400">
+                        {carteira?.posicoesRendaVariavel?.length || 0} ativo(s)
+                      </span>
+                    </div>
                   </div>
 
                   {carteira?.posicoesRendaVariavel?.length > 0 ? (
@@ -502,14 +544,17 @@ function Aportes() {
                             <th className="p-3 font-semibold text-xs uppercase text-gray-500">Classe</th>
                             <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">Cotas</th>
                             <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">Preço Médio</th>
-                            <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">Total Investido</th>
-                            <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">%</th>
+                            <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">Cotação</th>
+                            <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">Investido</th>
+                            <th className="p-3 font-semibold text-xs uppercase text-gray-500 text-right">Resultado</th>
                           </tr>
                         </thead>
                         <tbody>
                           {carteira.posicoesRendaVariavel.map((pos) => {
                             const meta = getTipoAtivoMeta(pos.tipoAtivo);
                             const qtd = Number(pos.quantidadeTotal || 0);
+                            const lucro = pos.lucroPrejuizo != null ? Number(pos.lucroPrejuizo) : null;
+                            const rentPct = pos.rentabilidadePercent != null ? Number(pos.rentabilidadePercent) : null;
                             return (
                               <tr
                                 key={`${pos.tipoAtivo}-${pos.ticker}`}
@@ -521,7 +566,8 @@ function Aportes() {
                                   </span>
                                   <span className="block text-[11px] text-gray-400">
                                     {pos.quantidadeAportes}{' '}
-                                    {pos.quantidadeAportes === 1 ? 'registro' : 'registros'}
+                                    {pos.quantidadeAportes === 1 ? 'registro' : 'registros'} •{' '}
+                                    {Number(pos.percentualCarteira || 0).toFixed(1)}%
                                   </span>
                                 </td>
                                 <td className="p-3">
@@ -535,14 +581,37 @@ function Aportes() {
                                     ? qtd.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
                                     : '—'}
                                 </td>
-                                <td className="p-3 text-sm text-gray-700 text-right">
+                                <td className="p-3 text-sm text-gray-700 text-right whitespace-nowrap">
                                   {pos.precoMedio != null ? formatarMoeda(pos.precoMedio) : '—'}
                                 </td>
-                                <td className="p-3 text-sm font-bold text-green-600 text-right">
-                                  {formatarMoeda(pos.totalInvestido)}
+                                <td className="p-3 text-sm font-medium text-gray-800 text-right whitespace-nowrap">
+                                  {pos.precoAtual != null ? formatarMoeda(pos.precoAtual) : '—'}
                                 </td>
-                                <td className="p-3 text-xs font-semibold text-gray-500 text-right">
-                                  {Number(pos.percentualCarteira || 0).toFixed(1)}%
+                                <td className="p-3 text-sm font-bold text-gray-800 text-right whitespace-nowrap">
+                                  {formatarMoeda(pos.totalInvestido)}
+                                  {pos.valorAtualMercado != null && (
+                                    <span className="block text-[11px] font-normal text-gray-400">
+                                      Atual {formatarMoeda(pos.valorAtualMercado)}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="p-3 text-right whitespace-nowrap">
+                                  {lucro != null ? (
+                                    <div className={lucro >= 0 ? 'text-green-600' : 'text-red-600'}>
+                                      <span className="text-sm font-bold">
+                                        {lucro >= 0 ? '+' : '-'}
+                                        {formatarMoeda(Math.abs(lucro))}
+                                      </span>
+                                      {rentPct != null && (
+                                        <span className="block text-[11px] font-semibold">
+                                          {rentPct >= 0 ? '+' : ''}
+                                          {rentPct.toFixed(2)}%
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-gray-400">—</span>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -642,6 +711,15 @@ function Aportes() {
                   )}
                 </div>
               </>
+            ) : abaAtiva === 'especulacao' ? (
+              <EspeculacaoProventosTab
+                especulacao={especulacao}
+                onAtualizar={(dadosAtualizados) => setEspeculacao(dadosAtualizados)}
+                onSincronizarMercadoSucesso={(novaCarteira, novaEspeculacao) => {
+                  setCarteira(novaCarteira);
+                  setEspeculacao(novaEspeculacao);
+                }}
+              />
             ) : (
               /* Aba Histórico */
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -812,6 +890,31 @@ function Aportes() {
                     </div>
                   </div>
                 </div>
+
+                {especulacao && (
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva('especulacao')}
+                    className="w-full text-left bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-amber-300 hover:shadow-md transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-semibold text-gray-500 uppercase">
+                          Provento Mensal Estimado
+                        </p>
+                        <p className="text-xl font-bold text-amber-600 mt-1">
+                          {formatarMoeda(especulacao.totalMensalEstimado)}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          {formatarMoeda(especulacao.totalAnualEstimado)}/ano • Simular
+                        </p>
+                      </div>
+                      <div className="p-3 bg-amber-50 rounded-lg">
+                        <Sparkles className="text-amber-500" size={22} />
+                      </div>
+                    </div>
+                  </button>
+                )}
               </>
             )}
 
