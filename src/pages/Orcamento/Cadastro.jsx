@@ -4,6 +4,7 @@ import { ArrowLeft, Save, Plus, Trash2 } from 'lucide-react';
 import orcamentoService from '../../service/orcamentoService';
 import tipoService from '../../service/tipoService';
 import MessageModal from '../../components/messageModal';
+import { extrairMensagemErro } from '../../utils/errorHelpers';
 
 const MESES = [
   { value: 1, label: 'Janeiro' },
@@ -60,16 +61,16 @@ function CadastroOrcamento() {
     }
   );
 
+  const showBanner = (type, message) => {
+    setBanner({ type, message });
+    setTimeout(() => setBanner(null), 4000);
+  };
+
   useEffect(() => {
     tipoService.listar()
       .then(response => setTipos(response.data))
       .catch(() => showBanner('error', 'Erro ao carregar categorias.'));
   }, []);
-
-  const showBanner = (type, message) => {
-    setBanner({ type, message });
-    setTimeout(() => setBanner(null), 4000);
-  };
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -159,7 +160,7 @@ function CadastroOrcamento() {
         setModal({
           open: true,
           type: "error",
-          message: (error.response?.data || error.message),
+          message: extrairMensagemErro(error, "Erro ao salvar orçamento."),
         });
       })
       .finally(() => setSalvando(false));
@@ -321,8 +322,14 @@ function CadastroOrcamento() {
           </form>
         </div>
 
-        {banner && banner.type === 'success' && (
-          <div className="p-4 rounded-lg mt-4 border bg-green-100 text-green-800 border-green-300">
+        {banner && (
+          <div
+            className={`p-4 rounded-lg mt-4 border ${
+              banner.type === 'error'
+                ? 'bg-red-100 text-red-800 border-red-300'
+                : 'bg-green-100 text-green-800 border-green-300'
+            }`}
+          >
             {banner.message}
           </div>
         )}

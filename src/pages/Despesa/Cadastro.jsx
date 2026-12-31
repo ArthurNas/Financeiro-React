@@ -5,6 +5,7 @@ import despesaService from '../../service/despesaService';
 import tipoService from '../../service/tipoService';
 import InputMoeda from '../../components/InputMoeda';
 import MessageModal from '../../components/messageModal';
+import { extrairMensagemErro } from '../../utils/errorHelpers';
 
 const INITIAL_STATE = {
   id: '',
@@ -69,7 +70,11 @@ function Cadastro() {
       valor: parseFloat(formData.valor),
     };
 
-    despesaService.salvar(dadosParaEnviar)
+    const request = editando
+      ? despesaService.atualizar(formData.id, dadosParaEnviar)
+      : despesaService.salvar(dadosParaEnviar);
+
+    request
       .then(() => {
         if (editando){
           navigate('/despesa');
@@ -86,7 +91,7 @@ function Cadastro() {
         setModal({
           open: true,
           type: "error",
-          message: (error.response?.data || error.message),
+          message: extrairMensagemErro(error, "Erro ao salvar despesa."),
         });
         console.error("Detalhes do erro:", error);
       })

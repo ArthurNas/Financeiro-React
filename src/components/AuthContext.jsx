@@ -9,6 +9,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = useCallback(() => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
     setUser(null);
     window.location.href = '/login';
   }, []);

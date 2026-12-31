@@ -4,6 +4,7 @@ import { ArrowLeft, Save } from 'lucide-react';
 import proventoService from '../../service/proventoService';
 import InputMoeda from '../../components/InputMoeda';
 import MessageModal from '../../components/messageModal';
+import { extrairMensagemErro } from '../../utils/errorHelpers';
 
 const INITIAL_STATE = {
   id: '',
@@ -52,7 +53,11 @@ function CadastroProvento() {
     };
 
     try {
-      await proventoService.salvar(dadosParaEnviar);
+      if (editando) {
+        await proventoService.atualizar(formData.id, dadosParaEnviar);
+      } else {
+        await proventoService.salvar(dadosParaEnviar);
+      }
       
       if (editando){
         navigate('/provento');
@@ -64,7 +69,7 @@ function CadastroProvento() {
       setModal({
         open: true,
         type: "error",
-        message: (error.response?.data || error.message),
+        message: extrairMensagemErro(error, "Erro ao salvar provento."),
       });
       console.error("Detalhes do erro:", error);
     } finally {

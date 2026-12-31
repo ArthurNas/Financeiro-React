@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Wallet, Lock, Mail, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import usuarioService from '../../service/usuarioService';
 import MessageModal from '../../components/messageModal';
@@ -10,6 +10,8 @@ const ACESSO_DEMONSTRACAO = { email: 'visitante@financeiro.art.br', password: '1
 
 export default function Login({ demonstracao = false }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const sessaoExpirada = searchParams.get('expired') === '1';
   const { updateUserFromToken } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [credentials, setCredentials] = useState(() => demonstracao
@@ -37,9 +39,14 @@ export default function Login({ demonstracao = false }) {
         setModal({ open: true, type: 'error', message: 'A conta de demonstração precisa do perfil TESTE.' });
         return;
       }
+      sessionStorage.clear();
       localStorage.setItem('token', token);
-      updateUserFromToken(token);
-      navigate('/');
+      const tokenValido = updateUserFromToken(token);
+      if (tokenValido) {
+        navigate('/');
+      } else {
+        setModal({ open: true, type: 'error', message: 'Token de acesso inválido ou expirado.' });
+      }
     })
     .catch(() => {
       setModal({ 
@@ -69,6 +76,12 @@ export default function Login({ demonstracao = false }) {
             {demonstracao ? 'Conta de demonstração' : 'Gerencie suas despesas de forma inteligente'}
           </p>
         </div>
+
+        {sessaoExpirada && !demonstracao && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-center text-xs font-medium text-amber-800">
+            Sua sessão expirou. Faça login novamente.
+          </div>
+        )}
 
         <form className="mt-8 space-y-6" onSubmit={handleLogin}>
           <div className="space-y-4">
@@ -101,11 +114,16 @@ export default function Login({ demonstracao = false }) {
                   value={credentials.password}
                   readOnly={demonstracao}
                 />
-                <button type="button" className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-5 w-5 text-gray-400" /> : <Eye className="h-5 w-5 text-gray-400" />}
-                </button>
+                {!demonstracao && (
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center cursor-pointer"
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5 text-gray-400" /> : <Eye className="h-5 w-5 text-gray-400" />}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -142,7 +160,7 @@ export default function Login({ demonstracao = false }) {
         </div>*/}
       </div>
 
-      <MessageModal isOpen={modal.open} type={modal.type}message={modal.message}
+      <MessageModal isOpen={modal.open} type={modal.type} message={modal.message}
         onClose={() => {
           setModal({ ...modal, open: false });
           if (modal.type === 'success') navigate('/');

@@ -4,6 +4,7 @@ import { ArrowLeft, Save, TrendingUp } from 'lucide-react';
 import tipoService from '../../service/tipoService';
 import MessageModal from '../../components/messageModal';
 import InputMoeda from '../../components/InputMoeda';
+import { extrairMensagemErro } from '../../utils/errorHelpers';
 
 const INITIAL_STATE = { id: '', descricao: '', isAporte: false, valorEstimadoMensal: '' };
 
@@ -65,7 +66,7 @@ function CadastroTipo() {
         setModal({
           open: true,
           type: "error",
-          message: (error.response?.data || error.message),
+          message: extrairMensagemErro(error, "Erro ao salvar tipo de despesa."),
         });
         console.error("Detalhes do erro:", error);
       })

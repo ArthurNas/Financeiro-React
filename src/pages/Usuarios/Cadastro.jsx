@@ -4,6 +4,7 @@ import { ArrowLeft, Save, User } from 'lucide-react';
 import usuarioService from '../../service/usuarioService';
 import { AuthContext } from '../../components/AuthContext';
 import MessageModal from '../../components/messageModal';
+import { extrairMensagemErro } from '../../utils/errorHelpers';
 
 const INITIAL_STATE = { id: '', nome: '', email: '', senha: '', role: 'USER' };
 const SENHA_ROBUSTA_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/;
@@ -23,7 +24,17 @@ function CadastroUsuario() {
 
   const [formData, setFormData] = useState({ ...INITIAL_STATE });
 
+  const showBanner = (type, message) => {
+    setBanner({ type, message });
+    setTimeout(() => setBanner(null), 3000);
+  };
+
   useEffect(() => {
+    if (id && !usuarioEhAdmin && user?.id && String(id) !== String(user.id)) {
+      navigate('/acesso-negado', { replace: true });
+      return;
+    }
+
     if (state?.usuario) {
       setFormData({ ...state.usuario, senha: '' });
     } else if (id) {
@@ -33,19 +44,14 @@ function CadastroUsuario() {
         })
         .catch(err => {
           console.error("Erro ao carregar perfil:", err);
-          showBanner("error", "Erro ao buscar dados do usuário.");
+          showBanner("error", extrairMensagemErro(err, "Erro ao buscar dados do usuário."));
         });
     }
-  }, [id, state]);
+  }, [id, state, usuarioEhAdmin, user?.id, navigate]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
-  };
-
-  const showBanner = (type, message) => {
-    setBanner({ type, message });
-    setTimeout(() => setBanner(null), 3000);
   };
 
   const handleSubmit = (e) => {
@@ -62,10 +68,23 @@ function CadastroUsuario() {
     }
 
     setSalvando(true);
-console.log(formData);
+    const payload = editando
+      ? {
+          nome: formData.nome,
+          email: formData.email,
+          ...(usuarioEhAdmin && formData.role ? { role: formData.role } : {}),
+          ...(formData.senha ? { senha: formData.senha } : {}),
+        }
+      : {
+          nome: formData.nome,
+          email: formData.email,
+          senha: formData.senha,
+          role: formData.role,
+        };
+
     const acao = editando
-      ? usuarioService.atualizar(formData.id, formData)
-      : usuarioService.salvar(formData);
+      ? usuarioService.atualizar(formData.id || id, payload)
+      : usuarioService.salvar(payload);
 
     acao.then(() => {
         if (editando) {
@@ -79,7 +98,7 @@ console.log(formData);
         setModal({
           open: true,
           type: "error",
-          message: (error.response?.data || error.message),
+          message: extrairMensagemErro(error, "Erro ao salvar usuário."),
         });
         console.error("Detalhes do erro:", error);
       })
@@ -151,8 +170,14 @@ console.log(formData);
           </form>
         </div>
 
-        {banner && banner.type === 'success' && (
-          <div className="p-4 rounded-lg mt-4 border bg-green-100 text-green-800 border-green-300">
+        {banner && (
+          <div
+            className={`p-4 rounded-lg mt-4 border ${
+              banner.type === 'error'
+                ? 'bg-red-100 text-red-800 border-red-300'
+                : 'bg-green-100 text-green-800 border-green-300'
+            }`}
+          >
             {banner.message}
           </div>
         )}
