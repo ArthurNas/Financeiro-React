@@ -1,8 +1,8 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, User } from 'lucide-react';
 import usuarioService from '../../service/usuarioService';
-import { AuthContext } from '../../components/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 import MessageModal from '../../components/messageModal';
 import { extrairMensagemErro } from '../../utils/errorHelpers';
 
@@ -13,7 +13,7 @@ const SENHA_ROBUSTA_MSG = 'A senha deve ter no minimo 8 caracteres, incluindo ma
 function CadastroUsuario() {
   const { state } = useLocation();
   const { id } = useParams();
-  const { user } = useContext(AuthContext);
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [banner, setBanner] = useState(null);
   const [modal, setModal] = useState({ open: false, type: 'error', message: '' });
@@ -22,7 +22,9 @@ function CadastroUsuario() {
   const editando = !!state?.usuario || !!id;
   const usuarioEhAdmin = user?.role === 'ADMIN' || user?.role === 'ROLE_ADMIN';
 
-  const [formData, setFormData] = useState({ ...INITIAL_STATE });
+  const [formData, setFormData] = useState(() =>
+    state?.usuario ? { ...state.usuario, senha: '' } : { ...INITIAL_STATE }
+  );
 
   const showBanner = (type, message) => {
     setBanner({ type, message });
@@ -35,17 +37,22 @@ function CadastroUsuario() {
       return;
     }
 
-    if (state?.usuario) {
-      setFormData({ ...state.usuario, senha: '' });
-    } else if (id) {
+    if (!state?.usuario && id) {
+      let ativo = true;
       usuarioService.buscar(id)
         .then(response => {
-          setFormData({ ...response.data, senha: '' });
+          if (ativo) {
+            setFormData({ ...response.data, senha: '' });
+          }
         })
         .catch(err => {
+          if (!ativo) return;
           console.error("Erro ao carregar perfil:", err);
           showBanner("error", extrairMensagemErro(err, "Erro ao buscar dados do usuário."));
         });
+      return () => {
+        ativo = false;
+      };
     }
   }, [id, state, usuarioEhAdmin, user?.id, navigate]);
 

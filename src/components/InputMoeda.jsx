@@ -1,6 +1,15 @@
 import { NumericFormat } from 'react-number-format';
 
-const InputMoeda = ({ label, value, onChange, name, error, ...props }) => {
+const InputMoeda = ({
+  label,
+  value,
+  onChange,
+  name,
+  error,
+  className = '',
+  placeholder = 'R$ 0,00',
+  ...props
+}) => {
   return (
     <div className="flex flex-col gap-1 w-full">
       {label && (
@@ -12,8 +21,8 @@ const InputMoeda = ({ label, value, onChange, name, error, ...props }) => {
         name={name}
         value={value}
         inputMode="decimal"
-        onValueChange={(values) => {
-          onChange({ target: { name, value: values.floatValue } });
+        onValueChange={(values, sourceInfo) => {
+          onChange({ target: { name, value: values.floatValue } }, sourceInfo);
         }}
         thousandSeparator="."
         decimalSeparator=","
@@ -25,9 +34,9 @@ const InputMoeda = ({ label, value, onChange, name, error, ...props }) => {
         className={`
           w-full px-3 py-2 border rounded-md outline-none transition-all
           ${error ? 'border-red-500 focus:ring-red-200' : 'border-gray-300 focus:ring-blue-200 focus:border-blue-500'}
-          bg-white text-gray-900
+          bg-white text-gray-900 ${className}
         `}
-        placeholder="R$ 0,00"
+        placeholder={placeholder}
       />
       {error && <span className="text-xs text-red-500">{error}</span>}
     </div>

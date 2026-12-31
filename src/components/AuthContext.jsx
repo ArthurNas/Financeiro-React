@@ -1,11 +1,30 @@
-import { createContext, useState, useEffect, useCallback, useContext } from 'react';
+import { useState, useCallback } from 'react';
 import { jwtDecode } from 'jwt-decode';
+import { AuthContext } from '../hooks/useAuth';
 
-export const AuthContext = createContext({});
+function extrairUsuarioDoToken(token) {
+  if (!token) return null;
+  try {
+    const decoded = jwtDecode(token);
+    const isExpired = decoded.exp * 1000 < Date.now();
+    if (isExpired) {
+      localStorage.removeItem('token');
+      return null;
+    }
+    return {
+      id: decoded.id,
+      role: decoded.role,
+      nome: decoded.sub,
+    };
+  } catch {
+    localStorage.removeItem('token');
+    return null;
+  }
+}
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(() => extrairUsuarioDoToken(localStorage.getItem('token')));
+  const loading = false;
 
   const logout = useCallback(() => {
     localStorage.removeItem('token');
@@ -15,39 +34,10 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const updateUserFromToken = useCallback((token) => {
-    const decoded = jwtDecode(token);
-    const isExpired = decoded.exp * 1000 < Date.now();
-
-    if (isExpired) {
-      localStorage.removeItem('token');
-      setUser(null);
-      return false;
-    }
-
-    setUser({
-      id: decoded.id,
-      role: decoded.role,
-      nome: decoded.sub,
-    });
-    return true;
+    const usuario = extrairUsuarioDoToken(token);
+    setUser(usuario);
+    return Boolean(usuario);
   }, []);
-
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      updateUserFromToken(token);
-    } catch {
-      localStorage.removeItem('token');
-      setUser(null);
-    }
-
-    setLoading(false);
-  }, [updateUserFromToken]);
 
   return (
     <AuthContext.Provider value={{ user, authenticated: !!user, loading, logout, updateUserFromToken }}>
@@ -55,11 +45,3 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-}

@@ -1,4 +1,3 @@
-import { useContext } from 'react';
 import {
   HiCash,
   HiChartBar,
@@ -14,7 +13,7 @@ import {
   HiX,
 } from "react-icons/hi";
 import { Link, useLocation } from "react-router-dom";
-import { AuthContext } from './AuthContext';
+import { useAuth } from '../hooks/useAuth';
 
 const menuPrincipal = [
   { label: "Dashboard Mensal", path: "/", icon: HiChartPie },
@@ -50,7 +49,7 @@ function NavItem({ item, selected, aberta, onNavigate }) {
 
 export function BarraLateral({ aberta, onToggle, onNavigate, onCloseMobile }) {
   const location = useLocation();
-  const { user, logout } = useContext(AuthContext);
+  const { user, logout } = useAuth();
 
   const perfilPath = `/usuarios/editar/${user?.id}`;
   const usuarioTeste = user?.role === 'TESTE';

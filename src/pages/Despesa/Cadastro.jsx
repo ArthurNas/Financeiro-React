@@ -6,18 +6,19 @@ import tipoService from '../../service/tipoService';
 import InputMoeda from '../../components/InputMoeda';
 import MessageModal from '../../components/messageModal';
 import { extrairMensagemErro } from '../../utils/errorHelpers';
+import { getHojeLocalIso } from '../../utils/dateHelpers';
 
-const INITIAL_STATE = {
+const createInitialState = () => ({
   id: '',
   descricao: '',
   valor: '',
-  data: new Date().toISOString().split('T')[0],
+  data: getHojeLocalIso(),
   tipo: null,
   parcelada: false,
   numeroParcela: 0,
   totalParcelas: 0,
   credito: false,
-};
+});
 
 function Cadastro() {
   const { state } = useLocation();
@@ -27,20 +28,20 @@ function Cadastro() {
   const [banner, setBanner] = useState(null);
   const [modal, setModal] = useState({ open: false, type: 'error', message: '' });
   const [salvando, setSalvando] = useState(false);
-  const [formData, setFormData] = useState(
+  const [formData, setFormData] = useState(() =>
     editando
       ? {
           id: state.despesa.id || '',
           descricao: state.despesa.descricao || '',
           valor: state.despesa.valor || '',
-          data: state.despesa.data || new Date().toISOString().split('T')[0],
+          data: state.despesa.data || getHojeLocalIso(),
           tipo: state.despesa.tipo ? { id: state.despesa.tipo.id } : null,
           parcelada: state.despesa.parcelada || false,
           numeroParcela: state.despesa.numeroParcela || 0,
           totalParcelas: state.despesa.totalParcelas || 0,
           credito: state.despesa.credito || false,
         }
-      : { ...INITIAL_STATE }
+      : createInitialState()
   );
 
   useEffect(() => {
@@ -81,7 +82,7 @@ function Cadastro() {
         } else{
           showBanner("success", "Despesa registrada com sucesso!");
           setFormData((dadosAtuais) => ({
-            ...INITIAL_STATE,
+            ...createInitialState(),
             data: dadosAtuais.data,
           }));
         }

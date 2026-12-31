@@ -1,17 +1,16 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid, ResponsiveContainer } from 'recharts';
+import { useState, useEffect, useMemo } from 'react';
 import { TrendingUp, DollarSign, ArrowUp, ArrowDown, Eye, EyeOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import api from '../../lib/api';
 import despesaService from '../../service/despesaService';
 import { useValoresVisiveis } from '../../hooks/useValoresVisiveis';
 
-const meses = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
+const meses = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
                'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 const DashboardAnual = () => {
   const [ano, setAno] = useState(new Date().getFullYear());
   const [dados, setDados] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedAno, setLoadedAno] = useState(null);
   const [valoresVisiveis, setValoresVisiveis] = useValoresVisiveis();
   const [mediaMeses, setMediaMeses] = useState(6);
   const [mediaAgruparPor, setMediaAgruparPor] = useState('TIPO');
@@ -23,28 +22,46 @@ const DashboardAnual = () => {
     page: 0,
     size: 10
   });
-  const [loadingMedia, setLoadingMedia] = useState(false);
+  const [loadedMediaKey, setLoadedMediaKey] = useState(null);
+
+  const loading = loadedAno !== ano;
+  const mediaKey = `${mediaMeses || 6}-${mediaAgruparPor}-${mediaPage}`;
+  const loadingMedia = loadedMediaKey !== mediaKey;
 
   useEffect(() => {
-    setLoading(true);
+    let ativo = true;
     api.get('/resumo/anual', { params: { ano } })
-      .then(res => setDados(res.data))
-      .catch(err => console.error("Erro ao carregar dados:", err))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (ativo) setDados(res.data);
+      })
+      .catch((err) => console.error("Erro ao carregar dados:", err))
+      .finally(() => {
+        if (ativo) setLoadedAno(ano);
+      });
+    return () => {
+      ativo = false;
+    };
   }, [ano]);
 
   useEffect(() => {
-    setLoadingMedia(true);
+    let ativo = true;
     despesaService.mediaGastos({
       meses: mediaMeses || 6,
       agruparPor: mediaAgruparPor,
       page: mediaPage,
       size: 10
     })
-      .then(res => setMediaGastos(res.data))
-      .catch(err => console.error("Erro ao carregar media de gastos:", err))
-      .finally(() => setLoadingMedia(false));
-  }, [mediaMeses, mediaAgruparPor, mediaPage]);
+      .then((res) => {
+        if (ativo) setMediaGastos(res.data);
+      })
+      .catch((err) => console.error("Erro ao carregar media de gastos:", err))
+      .finally(() => {
+        if (ativo) setLoadedMediaKey(mediaKey);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [mediaMeses, mediaAgruparPor, mediaPage, mediaKey]);
 
   const totais = useMemo(() => {
     return dados.reduce((acc, mes) => ({
@@ -54,15 +71,6 @@ const DashboardAnual = () => {
     }), { renda: 0, gastos: 0, lucro: 0 });
   }, [dados]);
 
-  const dadosGrafico = useMemo(() => {
-    return dados.map(d => ({
-      mes: meses[d.mes] || '',
-      renda: d.totalRenda || 0,
-      gastos: d.totalGastos || 0,
-      lucro: d.lucro || 0
-    }));
-  }, [dados]);
-
   const formatarValorGrande = (valor) => {
     if (!valoresVisiveis) return 'R$ ••••••';
     return `R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
@@ -70,22 +78,6 @@ const DashboardAnual = () => {
 
   const formatarMoeda = (valor) => {
     return `R$ ${(valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-  };
-
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-white p-3 rounded-lg shadow-lg border border-gray-200">
-          <p className="font-bold text-gray-800 mb-2">{label}</p>
-          {payload.map((p, index) => (
-            <p key={index} style={{ color: p.color }} className="text-sm">
-              {p.name}: R$ {p.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-            </p>
-          ))}
-        </div>
-      );
-    }
-    return null;
   };
 
   return (

@@ -3,16 +3,17 @@ import despesaService from '../../service/despesaService';
 import proventoService from '../../service/proventoService';
 import projecaoProventoService from '../../service/projecaoProventoService';
 import { Plus, Trash2, Wallet, Search, Edit2, Eye, EyeOff, Bell } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ConfirmModal from '../../components/confirmModal';
 import MessageModal from '../../components/messageModal';
 import InputMoeda from '../../components/InputMoeda';
 import { useValoresVisiveis } from '../../hooks/useValoresVisiveis';
+import { getHojeLocalIso } from '../../utils/dateHelpers';
 
 function Provento() {
-    const [despesas, setDespesas] = useState([])
-    const [proventos, setProventos] = useState([])
+    const [despesas, setDespesas] = useState([]);
+    const [proventos, setProventos] = useState([]);
+    const [reloadKey, setReloadKey] = useState(0);
     const navigate = useNavigate();
     const [confirmModal, setConfirmModal] = useState({ open: false, idParaExcluir: null });
     const [modal, setModal] = useState({ open: false, type: 'success', message: '' });
@@ -20,36 +21,37 @@ function Provento() {
     const [modalRecorrenteAberto, setModalRecorrenteAberto] = useState(false);
     const [salvandoRecorrente, setSalvandoRecorrente] = useState(false);
 
-    const dataAtual = new Date()
-    const hoje = new Date().toISOString().split('T')[0];
-    const [filtroMes, setFiltroMes] = useState(() => sessionStorage.getItem('provento_filtroMes') || String(dataAtual.getMonth() + 1).padStart(2, '0'))
-    const [filtroAno, setFiltroAno] = useState(() => sessionStorage.getItem('provento_filtroAno') || String(dataAtual.getFullYear()))
-    const [filtroDescricao, setFiltroDescricao] = useState(() => sessionStorage.getItem('provento_filtroDescricao') || '')
-    const [recorrenteForm, setRecorrenteForm] = useState({
+    const [filtroMes, setFiltroMes] = useState(() => sessionStorage.getItem('provento_filtroMes') ?? String(new Date().getMonth() + 1).padStart(2, '0'));
+    const [filtroAno, setFiltroAno] = useState(() => sessionStorage.getItem('provento_filtroAno') ?? String(new Date().getFullYear()));
+    const [filtroDescricao, setFiltroDescricao] = useState(() => sessionStorage.getItem('provento_filtroDescricao') ?? '');
+    const [recorrenteForm, setRecorrenteForm] = useState(() => ({
       descricao: '',
       valorEstimado: '',
-      dataVencimento: hoje,
-    });
-
-    const buscarDados = async () => {
-      try {
-        const params = { descricao: filtroDescricao, mes: filtroMes, ano: filtroAno };
-
-        const [resDespesas, resProventos] = await Promise.all([
-          despesaService.listar(params),
-          proventoService.listar(params)
-        ]);
-
-        setDespesas(resDespesas.data);
-        setProventos(resProventos.data);
-      } catch (error) {
-        console.error("Erro ao buscar dados filtrados:", error);
-      }
-    };
+      dataVencimento: getHojeLocalIso(),
+    }));
 
     useEffect(() => {
-        buscarDados();
-    }, [filtroDescricao, filtroMes, filtroAno]);
+      let ativo = true;
+
+      Promise.all([
+        despesaService.listar({ mes: filtroMes, ano: filtroAno }),
+        proventoService.listar({ descricao: filtroDescricao, mes: filtroMes, ano: filtroAno }),
+      ])
+        .then(([resDespesas, resProventos]) => {
+          if (!ativo) return;
+          setDespesas(resDespesas.data);
+          setProventos(resProventos.data);
+        })
+        .catch((error) => {
+          console.error("Erro ao buscar dados filtrados:", error);
+        });
+
+      return () => {
+        ativo = false;
+      };
+    }, [filtroDescricao, filtroMes, filtroAno, reloadKey]);
+
+    const recarregarDados = () => setReloadKey((k) => k + 1);
 
     const handleAbrirConfirmacao = (id) => {
       setConfirmModal({ open: true, idParaExcluir: id });
@@ -61,7 +63,7 @@ function Provento() {
 
       proventoService.excluir(id)
         .then(() => {
-          buscarDados();
+          recarregarDados();
         })
         .catch(err => {
           setModal({
@@ -93,9 +95,9 @@ function Provento() {
           setRecorrenteForm({
             descricao: '',
             valorEstimado: '',
-            dataVencimento: hoje,
+            dataVencimento: getHojeLocalIso(),
           });
-          buscarDados();
+          recarregarDados();
         })
         .catch((error) => {
           setModal({
@@ -230,7 +232,15 @@ function Provento() {
           </div>
 
           <button 
-            onClick={() => { setFiltroDescricao(''); setFiltroMes(''); setFiltroAno(''); }}
+            type="button"
+            onClick={() => {
+              setFiltroDescricao('');
+              setFiltroMes('');
+              setFiltroAno('');
+              sessionStorage.setItem('provento_filtroDescricao', '');
+              sessionStorage.setItem('provento_filtroMes', '');
+              sessionStorage.setItem('provento_filtroAno', '');
+            }}
             className="text-sm text-blue-600 hover:text-blue-800 font-medium mb-3"
           >
             Limpar

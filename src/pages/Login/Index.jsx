@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Wallet, Lock, Mail, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import usuarioService from '../../service/usuarioService';
 import MessageModal from '../../components/messageModal';
-import { useAuth } from '../../components/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 // Credenciais publicas, exclusivas da conta de demonstracao.
 const ACESSO_DEMONSTRACAO = { email: 'visitante@financeiro.art.br', password: '12345qQ!' };

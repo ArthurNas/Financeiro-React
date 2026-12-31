@@ -1,17 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import proventoService from '../../service/proventoService';
 import InputMoeda from '../../components/InputMoeda';
 import MessageModal from '../../components/messageModal';
 import { extrairMensagemErro } from '../../utils/errorHelpers';
+import { getHojeLocalIso } from '../../utils/dateHelpers';
 
-const INITIAL_STATE = {
+const createInitialState = () => ({
   id: '',
   descricao: '',
   valor: '',
-  data: new Date().toISOString().split('T')[0],
-};
+  data: getHojeLocalIso(),
+});
 
 function CadastroProvento() {
   const { state } = useLocation();
@@ -20,15 +21,15 @@ function CadastroProvento() {
   const [salvando, setSalvando] = useState(false);
   const [banner, setBanner] = useState(null);
   const [modal, setModal] = useState({ open: false, type: 'error', message: '' });
-  const [formData, setFormData] = useState(
+  const [formData, setFormData] = useState(() =>
     editando
       ? {
           id: state.provento.id || '',
           descricao: state.provento.descricao || '',
           valor: state.provento.valor || '',
-          data: state.provento.data || new Date().toISOString().split('T')[0],
+          data: state.provento.data || getHojeLocalIso(),
         }
-      : { ...INITIAL_STATE }
+      : createInitialState()
   );
 
   const handleChange = (e) => {
@@ -63,7 +64,7 @@ function CadastroProvento() {
         navigate('/provento');
       } else{
         showBanner("success", "Provento registrado com sucesso!");
-        setFormData({ ...INITIAL_STATE });
+        setFormData(createInitialState());
       }
     } catch (error) {
       setModal({

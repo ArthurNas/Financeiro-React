@@ -12,8 +12,7 @@ import {
   isRendaVariavel,
   formatarMoeda,
 } from '../utils/aporteHelpers';
-
-const hoje = new Date().toISOString().split('T')[0];
+import { getHojeLocalIso } from '../utils/dateHelpers';
 
 export default function AporteFormModal({ aporte, registrarVenda, posicoes = [], onClose, onSave }) {
   const isEdit = Boolean(aporte?.id);
@@ -27,7 +26,7 @@ export default function AporteFormModal({ aporte, registrarVenda, posicoes = [],
     aporte?.valor != null ? Math.abs(Number(aporte.valor)) : ''
   );
   const [valorEditadoManualmente, setValorEditadoManualmente] = useState(isEdit);
-  const [data, setData] = useState(aporte?.data || hoje);
+  const [data, setData] = useState(() => aporte?.data || getHojeLocalIso());
 
   // Renda Variável
   const [ticker, setTicker] = useState(aporte?.ticker || '');
@@ -87,14 +86,11 @@ export default function AporteFormModal({ aporte, registrarVenda, posicoes = [],
   const calculado = qtdNum > 0 && precoNum > 0
     ? Number((qtdNum * precoNum + (venda ? -custosNum : custosNum)).toFixed(2))
     : 0;
-  const valorNum = Number(valor) || 0;
+  const valorExibido = !operacao && !vinculadoADespesa && rv && !valorEditadoManualmente && calculado > 0
+    ? calculado
+    : valor;
+  const valorNum = Number(valorExibido) || 0;
   const diferenca = calculado > 0 ? calculado - valorNum : 0;
-
-  useEffect(() => {
-    if (!operacao && !vinculadoADespesa && rv && !valorEditadoManualmente && calculado > 0) {
-      setValor(calculado);
-    }
-  }, [calculado, operacao, rv, valorEditadoManualmente, vinculadoADespesa]);
 
   const indexadorMeta = INDEXADORES.find((i) => i.value === indexador) || INDEXADORES[0];
 
@@ -136,12 +132,12 @@ export default function AporteFormModal({ aporte, registrarVenda, posicoes = [],
       const payload = {
         descricao: vinculadoADespesa ? aporte.descricao : descricao.trim() || null,
         valor: valorFinal,
-        data: vinculadoADespesa ? aporte.data : data || hoje,
+        data: vinculadoADespesa ? aporte.data : data || getHojeLocalIso(),
         tipoAtivo,
         ticker: !rf && ticker.trim() ? ticker.trim().toUpperCase() : null,
-        quantidade: !rf && quantidade !== '' ? parseFloat(String(quantidade).replace(',', '.')) : null,
-        precoUnitario: !rf && !bonificacao && precoUnitario !== '' ? precoNum : null,
-        custosOperacionais: !rf && !bonificacao && custosOperacionais !== '' ? custosNum : null,
+        quantidade: rv && quantidade !== '' ? parseFloat(String(quantidade).replace(',', '.')) : null,
+        precoUnitario: rv && !bonificacao && precoUnitario !== '' ? precoNum : null,
+        custosOperacionais: rv && !bonificacao && custosOperacionais !== '' ? custosNum : null,
         instituicao: instituicao.trim() || null,
         indexador: rf ? indexador || null : null,
         taxaRendimento: rf && taxaParsed !== null && !Number.isNaN(taxaParsed) ? taxaParsed : null,
@@ -506,10 +502,12 @@ export default function AporteFormModal({ aporte, registrarVenda, posicoes = [],
                 ) : (
                   <InputMoeda
                     name="valor"
-                    value={valor}
-                    onChange={(e) => {
+                    value={valorExibido}
+                    onChange={(e, sourceInfo) => {
                       setValor(e.target.value ?? '');
-                      setValorEditadoManualmente(true);
+                      if (sourceInfo?.source === 'event') {
+                        setValorEditadoManualmente(true);
+                      }
                     }}
                   />
                 )}

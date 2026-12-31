@@ -12,22 +12,47 @@ function formatar(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function ResumoOrcamentoWidget({ mes, ano }) {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [orcamento, setOrcamento] = useState(null);
+function ResumoOrcamentoWidget({ mes, ano, refreshKey = 0 }) {
+  const periodoValido = Boolean(mes && ano);
+  const chaveAtual = periodoValido ? `${mes}-${ano}-${refreshKey}` : null;
+  const [estado, setEstado] = useState({
+    chave: null,
+    error: null,
+    orcamento: null,
+  });
 
   useEffect(() => {
-    if (!mes || !ano) return;
-
-    setLoading(true);
-    setError(null);
+    if (!periodoValido) return;
+    let ativo = true;
 
     orcamentoService.dashboard({ mes, ano })
-      .then(res => setOrcamento(res.data))
-      .catch(err => setError(err.response?.data?.mensagem || 'Erro ao carregar resumo do orçamento'))
-      .finally(() => setLoading(false));
-  }, [mes, ano]);
+      .then((res) => {
+        if (ativo) {
+          setEstado({ chave: chaveAtual, error: null, orcamento: res.data });
+        }
+      })
+      .catch((err) => {
+        if (ativo) {
+          setEstado({
+            chave: chaveAtual,
+            error: err.response?.data?.mensagem || 'Erro ao carregar resumo do orçamento',
+            orcamento: null,
+          });
+        }
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [mes, ano, refreshKey, periodoValido, chaveAtual]);
+
+  if (!periodoValido) {
+    return null;
+  }
+
+  const loading = estado.chave !== chaveAtual;
+  const error = loading ? null : estado.error;
+  const orcamento = loading ? null : estado.orcamento;
 
   if (loading) {
     return (

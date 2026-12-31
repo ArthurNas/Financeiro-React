@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import aporteService from '../../service/aporteService';
 import objetivoService from '../../service/objetivoService';
 import {
@@ -18,6 +18,7 @@ import {
   formatarData,
   formatarRentabilidade,
 } from '../../utils/aporteHelpers';
+import { getHojeLocalIso } from '../../utils/dateHelpers';
 
 const TIPO_ICONS = {
   ACAO: Building2,
@@ -234,7 +235,7 @@ function Aportes() {
   const [consumirModal, setConsumirModal] = useState({ open: false, objetivo: null });
   const [criarObjetivoModal, setCriarObjetivoModal] = useState(false);
 
-  const carregarDados = async (pagina = 0, tipoFiltro = filtroTipoAtivo, tamanho = pageSize) => {
+  const carregarDados = useCallback(async (pagina = 0, tipoFiltro = filtroTipoAtivo, tamanho = pageSize) => {
     try {
       setLoading(true);
       const params = {
@@ -264,11 +265,11 @@ function Aportes() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filtroTipoAtivo, pageSize]);
 
   useEffect(() => {
     carregarDados(0, filtroTipoAtivo, pageSize);
-  }, [pageSize, filtroTipoAtivo]);
+  }, [carregarDados, filtroTipoAtivo, pageSize]);
 
   const handleAbrirConfirmacao = (id) => {
     setConfirmModal({ open: true, idParaExcluir: id });
@@ -334,7 +335,7 @@ function Aportes() {
     );
   };
 
-  const hojeIso = new Date().toISOString().split('T')[0];
+  const hojeIso = getHojeLocalIso();
 
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-5 text-gray-800">

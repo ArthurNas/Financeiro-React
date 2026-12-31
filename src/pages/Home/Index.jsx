@@ -11,8 +11,24 @@ import ValorReservadoModal from '../../components/ValorReservadoModal';
 import { useValoresVisiveis } from '../../hooks/useValoresVisiveis';
 import api from '../../lib/api';
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658'];
-const hoje = new Date().toISOString().split('T')[0];
+import { getHojeLocalIso } from '../../utils/dateHelpers';
+
+const CustomTooltip = ({ active, payload }) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-white p-3 rounded-lg shadow-lg border border-gray-100">
+        <p className="font-medium text-gray-800">{payload[0].payload.name}</p>
+        <p className="text-blue-600 font-bold">
+          R$ {payload[0].value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+        </p>
+        {payload[0].payload.count && (
+          <p className="text-xs text-gray-500">{payload[0].payload.count} despesa(s)</p>
+        )}
+      </div>
+    );
+  }
+  return null;
+};
 
 const Home = () => {
   const [despesas, setDespesas] = useState([]);
@@ -30,7 +46,10 @@ const Home = () => {
     onConfirm: null,
   });
   const [valoresVisiveis, setValoresVisiveis] = useValoresVisiveis();
-  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [confirmandoProjecaoId, setConfirmandoProjecaoId] = useState(null);
+  const [confirmandoProventoId, setConfirmandoProventoId] = useState(null);
   const [resumoHome, setResumoHome] = useState({
     totalEstimado: 0,
     totalDespesasMes: 0,
@@ -40,20 +59,27 @@ const Home = () => {
     totalReceitasMes: 0,
     detalhesReservado: [],
   });
-  const [filtro, setFiltro] = useState({ 
-    mes: String(new Date().getMonth() + 1).padStart(2, '0'), 
-    ano: String(new Date().getFullYear()) 
+  const [filtro, setFiltro] = useState({
+    mes: String(new Date().getMonth() + 1).padStart(2, '0'),
+    ano: String(new Date().getFullYear()),
   });
 
-  const carregarDados = () => {
-    setLoading(true);
+  const chaveAtual = `${filtro.mes}-${filtro.ano}-${reloadKey}`;
+  const loading = loadedKey !== chaveAtual;
+  const recarregarDados = () => setReloadKey((k) => k + 1);
+
+  useEffect(() => {
+    let ativo = true;
+    const hojeAtual = getHojeLocalIso();
+
     Promise.all([
       despesaService.listar({ mes: filtro.mes, ano: filtro.ano }),
       projecaoService.listarPendentes({ mes: filtro.mes || undefined, ano: filtro.ano || undefined }),
       projecaoProventoService.listarPendentes({ mes: filtro.mes || undefined, ano: filtro.ano || undefined }),
-      api.get('/resumo/home', { params: { mes: filtro.mes || undefined, ano: filtro.ano || undefined } })
+      api.get('/resumo/home', { params: { mes: filtro.mes || undefined, ano: filtro.ano || undefined } }),
     ])
       .then(([resDespesas, resProjecoes, resProjecoesProventos, resResumoHome]) => {
+        if (!ativo) return;
         setDespesas(resDespesas.data);
         setProjecoes(resProjecoes.data);
         setProjecoesProventos(resProjecoesProventos.data);
@@ -63,25 +89,27 @@ const Home = () => {
           {
             descricaoReal: p.descricao || '',
             valorReal: p.valorEstimado ?? '',
-            dataPagamento: hoje,
-          }
+            dataPagamento: hojeAtual,
+          },
         ])));
         setProjecaoProventoEdits(Object.fromEntries(resProjecoesProventos.data.map((p) => [
           p.id,
           {
             descricaoReal: p.descricao || '',
             valorReal: p.valorEstimado ?? '',
-            dataRecebimento: hoje,
-          }
+            dataRecebimento: hojeAtual,
+          },
         ])));
       })
-      .catch(err => console.error("Erro ao carregar dados:", err))
-      .finally(() => setLoading(false));
-  };
+      .catch((err) => console.error("Erro ao carregar dados:", err))
+      .finally(() => {
+        if (ativo) setLoadedKey(chaveAtual);
+      });
 
-  useEffect(() => {
-    carregarDados();
-  }, [filtro]);
+    return () => {
+      ativo = false;
+    };
+  }, [filtro.mes, filtro.ano, reloadKey, chaveAtual]);
 
   const handleProjecaoChange = (id, campo, valor) => {
     setProjecaoEdits((edits) => ({
@@ -104,15 +132,18 @@ const Home = () => {
   };
 
   const confirmarProjecao = (projecao) => {
+    if (confirmandoProjecaoId === projecao.id) return;
     const edit = projecaoEdits[projecao.id] || {};
+    setConfirmandoProjecaoId(projecao.id);
 
     projecaoService.confirmar(projecao.id, {
       descricaoReal: edit.descricaoReal,
       valorReal: Number(edit.valorReal),
-      dataPagamento: edit.dataPagamento || hoje,
+      dataPagamento: edit.dataPagamento || getHojeLocalIso(),
     })
-      .then(() => carregarDados())
-      .catch((error) => console.error("Erro ao confirmar projeção:", error));
+      .then(() => recarregarDados())
+      .catch((error) => console.error("Erro ao confirmar projeção:", error))
+      .finally(() => setConfirmandoProjecaoId(null));
   };
 
   const excluirProjecao = (projecao) => {
@@ -122,7 +153,7 @@ const Home = () => {
       title: recorrente ? 'Excluir recorrência' : 'Excluir alerta',
       message: recorrente ? 'Deseja excluir esta recorrência?' : 'Deseja excluir este alerta?',
       onConfirm: () => projecaoService.excluir(projecao.id)
-        .then(() => carregarDados())
+        .then(() => recarregarDados())
         .catch((error) => console.error("Erro ao excluir projeção:", error)),
     });
   };
@@ -133,21 +164,24 @@ const Home = () => {
       title: 'Excluir somente deste mês',
       message: 'Deseja excluir este alerta apenas deste mês?',
       onConfirm: () => projecaoService.excluirMes(projecao.id)
-        .then(() => carregarDados())
+        .then(() => recarregarDados())
         .catch((error) => console.error("Erro ao excluir alerta do mes:", error)),
     });
   };
 
   const confirmarProjecaoProvento = (projecao) => {
+    if (confirmandoProventoId === projecao.id) return;
     const edit = projecaoProventoEdits[projecao.id] || {};
+    setConfirmandoProventoId(projecao.id);
 
     projecaoProventoService.confirmar(projecao.id, {
       descricaoReal: edit.descricaoReal,
       valorReal: Number(edit.valorReal),
-      dataRecebimento: edit.dataRecebimento || hoje,
+      dataRecebimento: edit.dataRecebimento || getHojeLocalIso(),
     })
-      .then(() => carregarDados())
-      .catch((error) => console.error("Erro ao confirmar projeção de provento:", error));
+      .then(() => recarregarDados())
+      .catch((error) => console.error("Erro ao confirmar projeção de provento:", error))
+      .finally(() => setConfirmandoProventoId(null));
   };
 
   const excluirProjecaoProvento = (projecao) => {
@@ -156,7 +190,7 @@ const Home = () => {
       title: 'Excluir recorrência de provento',
       message: 'Deseja excluir esta recorrência de provento?',
       onConfirm: () => projecaoProventoService.excluir(projecao.id)
-        .then(() => carregarDados())
+        .then(() => recarregarDados())
         .catch((error) => console.error("Erro ao excluir recorrencia de provento:", error)),
     });
   };
@@ -167,7 +201,7 @@ const Home = () => {
       title: 'Excluir somente deste mês',
       message: 'Deseja excluir este recebimento apenas deste mês?',
       onConfirm: () => projecaoProventoService.excluirMes(projecao.id)
-        .then(() => carregarDados())
+        .then(() => recarregarDados())
         .catch((error) => console.error("Erro ao excluir recebimento do mes:", error)),
     });
   };
@@ -226,27 +260,10 @@ const Home = () => {
   }, [despesas]);
 
   const nomeMes = useMemo(() => {
-    const meses = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
+    const meses = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
                    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-    return meses[parseInt(filtro.mes)] || '';
+    return meses[parseInt(filtro.mes, 10)] || '';
   }, [filtro.mes]);
-
-  const CustomTooltip = ({ active, payload }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-white p-3 rounded-lg shadow-lg border border-gray-100">
-          <p className="font-medium text-gray-800">{payload[0].payload.name}</p>
-          <p className="text-blue-600 font-bold">
-            R$ {payload[0].value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-          </p>
-          {payload[0].payload.count && (
-            <p className="text-xs text-gray-500">{payload[0].payload.count} despesa(s)</p>
-          )}
-        </div>
-      );
-    }
-    return null;
-  };
 
   return (
     <div className="p-4 bg-gray-50 min-h-screen">
@@ -258,7 +275,7 @@ const Home = () => {
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Dashboard Mensal</h1>
             <p className="text-sm text-gray-500">
-              {nomeMes} de {filtro.ano} • {despesas.length} despesas registradas
+              {nomeMes ? `${nomeMes} de ${filtro.ano}` : `Todos os meses de ${filtro.ano}`} • {despesas.length} despesas registradas
             </p>
           </div>
         </div>
@@ -363,7 +380,7 @@ const Home = () => {
                     <label className="mb-1 block text-xs font-semibold uppercase text-gray-500">Pago em</label>
                     <input
                       type="date"
-                      value={projecaoEdits[p.id]?.dataPagamento || hoje}
+                      value={projecaoEdits[p.id]?.dataPagamento || getHojeLocalIso()}
                       onChange={(e) => handleProjecaoChange(p.id, 'dataPagamento', e.target.value)}
                       className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
                     />
@@ -372,10 +389,11 @@ const Home = () => {
                   <div className="grid gap-2 sm:col-span-3 sm:grid-cols-[1fr_auto_auto]">
                     <button
                       type="button"
+                      disabled={confirmandoProjecaoId === p.id}
                       onClick={() => confirmarProjecao(p)}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-700"
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      <CheckCircle2 size={18} /> Confirmar
+                      <CheckCircle2 size={18} /> {confirmandoProjecaoId === p.id ? 'Confirmando...' : 'Confirmar'}
                     </button>
                     <button
                         type="button"
@@ -454,7 +472,7 @@ const Home = () => {
                     <label className="mb-1 block text-xs font-semibold uppercase text-gray-500">Recebido em</label>
                     <input
                       type="date"
-                      value={projecaoProventoEdits[p.id]?.dataRecebimento || hoje}
+                      value={projecaoProventoEdits[p.id]?.dataRecebimento || getHojeLocalIso()}
                       onChange={(e) => handleProjecaoProventoChange(p.id, 'dataRecebimento', e.target.value)}
                       className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
                     />
@@ -463,10 +481,11 @@ const Home = () => {
                   <div className="grid gap-2 sm:col-span-3 sm:grid-cols-[1fr_auto_auto]">
                     <button
                       type="button"
+                      disabled={confirmandoProventoId === p.id}
                       onClick={() => confirmarProjecaoProvento(p)}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      <CheckCircle2 size={18} /> Confirmar
+                      <CheckCircle2 size={18} /> {confirmandoProventoId === p.id ? 'Confirmando...' : 'Confirmar'}
                     </button>
                     <button
                       type="button"
@@ -618,9 +637,7 @@ const Home = () => {
               )}
             </div>
 
-            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-              <ResumoOrcamentoWidget mes={filtro.mes} ano={filtro.ano} />
-            </div>
+            <ResumoOrcamentoWidget mes={filtro.mes} ano={filtro.ano} refreshKey={reloadKey} />
           </div>
 
           {dadosTop10.length > 0 && (

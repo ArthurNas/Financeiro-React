@@ -8,24 +8,24 @@ import MessageModal from '../../components/messageModal';
 function Usuarios() {
     const [usuarios, setUsuarios] = useState([]);
     const [filtroNome, setFiltroNome] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
     const [confirmModal, setConfirmModal] = useState({ open: false, idParaExcluir: null });
     const [messageModal, setMessageModal] = useState({ open: false, type: 'error', message: '' });
     const navigate = useNavigate();
 
-    const buscarDados = async () => {
-        try {
-            const response = await usuarioService.listar({
-                nome: filtroNome,
-            });
-            setUsuarios(response.data);
-        } catch (error) {
-            console.error("Erro ao buscar usuários:", error);
-        }
-    };
-
     useEffect(() => {
-        buscarDados();
-    }, [filtroNome]);
+        let ativo = true;
+        usuarioService.listar({ nome: filtroNome })
+            .then((response) => {
+                if (ativo) setUsuarios(response.data);
+            })
+            .catch((error) => {
+                console.error("Erro ao buscar usuários:", error);
+            });
+        return () => {
+            ativo = false;
+        };
+    }, [filtroNome, reloadKey]);
 
     const deletarUsuario = (id) => {
         setConfirmModal({ open: true, idParaExcluir: id });
@@ -36,7 +36,7 @@ function Usuarios() {
         if (!id) return;
 
         usuarioService.excluir(id)
-            .then(() => buscarDados())
+            .then(() => setReloadKey((k) => k + 1))
             .catch((err) => setMessageModal({
                 open: true,
                 type: 'error',

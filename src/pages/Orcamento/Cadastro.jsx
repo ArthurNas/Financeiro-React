@@ -22,13 +22,27 @@ const MESES = [
 ];
 
 const ANO_ATUAL = new Date().getFullYear();
-const ANOS = Array.from({ length: 5 }, (_, i) => ANO_ATUAL + i);
+
+function gerarAnos(orcamentoEdit) {
+  const anoMin = Math.min(
+    ANO_ATUAL - 3,
+    orcamentoEdit?.anoInicio || ANO_ATUAL,
+    orcamentoEdit?.anoFim || ANO_ATUAL
+  );
+  const anoMax = Math.max(
+    ANO_ATUAL + 4,
+    orcamentoEdit?.anoInicio || ANO_ATUAL,
+    orcamentoEdit?.anoFim || ANO_ATUAL
+  );
+  return Array.from({ length: anoMax - anoMin + 1 }, (_, i) => anoMin + i);
+}
 
 function CadastroOrcamento() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const editando = !!state?.orcamento;
   const orcamentoEdit = state?.orcamento;
+  const anosDisponiveis = gerarAnos(orcamentoEdit);
 
   const [tipos, setTipos] = useState([]);
   const [banner, setBanner] = useState(null);
@@ -114,7 +128,7 @@ function CadastroOrcamento() {
   const somaPercentuais = formData.pilares.reduce(
     (acc, p) => acc + (parseFloat(p.percentual) || 0), 0
   );
-  const somaValida = somaPercentuais === 100;
+  const somaValida = Math.abs(somaPercentuais - 100) < 0.01;
 
   const tiposSelecionadosEmOutrosPilares = (pilarIndex) => {
     const ids = new Set();
@@ -127,15 +141,30 @@ function CadastroOrcamento() {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (salvando || !somaValida) return;
+
+    const mesInicio = Number(formData.mesInicio);
+    const anoInicio = Number(formData.anoInicio);
+    const mesFim = Number(formData.mesFim);
+    const anoFim = Number(formData.anoFim);
+
+    if (anoInicio * 12 + mesInicio > anoFim * 12 + mesFim) {
+      setModal({
+        open: true,
+        type: 'error',
+        message: 'O período de início não pode ser posterior ao período de fim.',
+      });
+      return;
+    }
+
     setSalvando(true);
 
     const dados = {
-      rendaEstimada: parseFloat(formData.rendaEstimada),
+      rendaEstimada: parseFloat(formData.rendaEstimada) || 0,
       usarProventos: formData.usarProventos,
-      mesInicio: formData.mesInicio,
-      anoInicio: formData.anoInicio,
-      mesFim: formData.mesFim,
-      anoFim: formData.anoFim,
+      mesInicio,
+      anoInicio,
+      mesFim,
+      anoFim,
       pilares: formData.pilares.map(p => ({
         nomePilar: p.nomePilar,
         percentual: parseFloat(p.percentual),
@@ -182,8 +211,18 @@ function CadastroOrcamento() {
             <div className="mb-6">
               <label className="block text-sm font-medium text-gray-700 mb-1">Renda Estimada</label>
               <div className="flex gap-3 items-start">
-                <input type="number" inputMode="decimal" step="0.01" name="rendaEstimada" value={formData.rendaEstimada} onChange={handleChange} required
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500" />
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  name="rendaEstimada"
+                  value={formData.rendaEstimada}
+                  onChange={handleChange}
+                  required={!formData.usarProventos}
+                  placeholder={formData.usarProventos ? 'Opcional (usa proventos do mês)' : '0,00'}
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                />
                 <label className="inline-flex items-center gap-2 cursor-pointer mt-2 shrink-0">
                   <div className="relative">
                     <input type="checkbox" name="usarProventos" checked={formData.usarProventos} onChange={handleChange}
@@ -208,7 +247,7 @@ function CadastroOrcamento() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Ano Início</label>
                 <select name="anoInicio" value={formData.anoInicio} onChange={handleChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 bg-white">
-                  {ANOS.map(a => <option key={a} value={a}>{a}</option>)}
+                  {anosDisponiveis.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
               </div>
               <div>
@@ -222,7 +261,7 @@ function CadastroOrcamento() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Ano Fim</label>
                 <select name="anoFim" value={formData.anoFim} onChange={handleChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 bg-white">
-                  {ANOS.map(a => <option key={a} value={a}>{a}</option>)}
+                  {anosDisponiveis.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
               </div>
             </div>

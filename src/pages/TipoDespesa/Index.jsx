@@ -1,39 +1,39 @@
 import { useEffect, useState } from 'react';
 import tipoService from '../../service/tipoService';
-import { Plus, Trash2, Wallet, Search, TrendingUp } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { Edit2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Plus, Trash2, Search, TrendingUp, Edit2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import ConfirmModal from '../../components/confirmModal';
 import MessageModal from '../../components/messageModal';
 
 function TipoDespesa() {
-    const [tipos, setDespesas] = useState([])
+    const [tipos, setTipos] = useState([]);
+    const [reloadKey, setReloadKey] = useState(0);
     const navigate = useNavigate();
     const [confirmModal, setConfirmModal] = useState({ open: false, idParaExcluir: null });
     const [modal, setModal] = useState({ open: false, type: 'success', message: '' });
 
-    const [filtroDescricao, setFiltroDescricao] = useState(() => sessionStorage.getItem('tipo_filtroDescricao') || '')
+    const [filtroDescricao, setFiltroDescricao] = useState(() => sessionStorage.getItem('tipo_filtroDescricao') ?? '');
 
     const formatarMoeda = (valor) => {
       if (valor === null || valor === undefined || valor === '') return 'Sem teto';
       return `R$ ${Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
     };
 
-    const buscarDados = async () => {
-      try {
-          const response = await tipoService.listar({
-                  descricao: filtroDescricao,
-              });
-          setDespesas(response.data);
-      } catch (error) {
-          console.error("Erro ao buscar dados filtrados:", error);
-      }
-    };
-
     useEffect(() => {
-        buscarDados();
-    }, [filtroDescricao]);
+      let ativo = true;
+
+      tipoService.listar({ descricao: filtroDescricao })
+        .then((response) => {
+          if (ativo) setTipos(response.data);
+        })
+        .catch((error) => {
+          console.error("Erro ao buscar dados filtrados:", error);
+        });
+
+      return () => {
+        ativo = false;
+      };
+    }, [filtroDescricao, reloadKey]);
 
     const handleAbrirConfirmacao = (id) => {
       setConfirmModal({ open: true, idParaExcluir: id });
@@ -45,7 +45,7 @@ function TipoDespesa() {
 
       tipoService.excluir(id)
         .then(() => {
-          buscarDados();
+          setReloadKey((k) => k + 1);
         })
         .catch(err => {
           setModal({
@@ -86,7 +86,11 @@ function TipoDespesa() {
           </div>
 
           <button 
-            onClick={() => { setFiltroDescricao(''); }}
+            type="button"
+            onClick={() => {
+              setFiltroDescricao('');
+              sessionStorage.setItem('tipo_filtroDescricao', '');
+            }}
             className="text-sm text-blue-600 hover:text-blue-800 font-medium mb-3"
           >
             Limpar

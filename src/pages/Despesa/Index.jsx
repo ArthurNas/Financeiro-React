@@ -3,75 +3,71 @@ import despesaService from '../../service/despesaService';
 import proventoService from '../../service/proventoService';
 import tipoService from '../../service/tipoService';
 import projecaoService from '../../service/projecaoService';
-import { Plus, Trash2, Wallet, Search, Edit2, Bell, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { useNavigate } from 'react-router-dom';
+import { Plus, Trash2, Wallet, Search, Edit2, Bell, Eye, EyeOff } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import ConfirmModal from '../../components/confirmModal';
 import { useValoresVisiveis } from '../../hooks/useValoresVisiveis';
 import InputMoeda from '../../components/InputMoeda';
+import { getHojeLocalIso } from '../../utils/dateHelpers';
 
 function Despesa() {
-    const [despesas, setDespesas] = useState([])
-    const [proventos, setProventos] = useState([])
-    const [tipos, setTipos] = useState([])
-    const projecoes = []
-    const projecaoEdits = {}
+    const [despesas, setDespesas] = useState([]);
+    const [proventos, setProventos] = useState([]);
+    const [tipos, setTipos] = useState([]);
+    const [reloadKey, setReloadKey] = useState(0);
     const [valoresVisiveis, setValoresVisiveis] = useValoresVisiveis();
     const navigate = useNavigate();
     const [confirmModal, setConfirmModal] = useState({ open: false, idParaExcluir: null });
     const [modalRecorrenteAberto, setModalRecorrenteAberto] = useState(false);
     const [salvandoRecorrente, setSalvandoRecorrente] = useState(false);
 
-    const dataAtual = new Date()
-    const hoje = new Date().toISOString().split('T')[0];
-    const [filtroMes, setFiltroMes] = useState(() => sessionStorage.getItem('despesa_filtroMes') || String(dataAtual.getMonth() + 1).padStart(2, '0'))
-    const [filtroAno, setFiltroAno] = useState(() => sessionStorage.getItem('despesa_filtroAno') || String(dataAtual.getFullYear()))
-    const [filtroDescricao, setFiltroDescricao] = useState(() => sessionStorage.getItem('despesa_filtroDescricao') || '')
-    const [filtroTipoId, setFiltroTipoId] = useState(() => sessionStorage.getItem('despesa_filtroTipoId') || '')
-    const [recorrenteForm, setRecorrenteForm] = useState({
+    const [filtroMes, setFiltroMes] = useState(() => sessionStorage.getItem('despesa_filtroMes') ?? String(new Date().getMonth() + 1).padStart(2, '0'));
+    const [filtroAno, setFiltroAno] = useState(() => sessionStorage.getItem('despesa_filtroAno') ?? String(new Date().getFullYear()));
+    const [filtroDescricao, setFiltroDescricao] = useState(() => sessionStorage.getItem('despesa_filtroDescricao') ?? '');
+    const [filtroTipoId, setFiltroTipoId] = useState(() => sessionStorage.getItem('despesa_filtroTipoId') ?? '');
+    const [recorrenteForm, setRecorrenteForm] = useState(() => ({
       descricao: '',
       valorEstimado: '',
-      dataVencimento: hoje,
+      dataVencimento: getHojeLocalIso(),
       tipoId: '',
-    });
-
-    const handleProjecaoChange = () => {};
+    }));
 
     useEffect(() => {
       tipoService.listar().then(res => setTipos(res.data)).catch(() => {});
     }, []);
 
-    const buscarDados = async () => {
-      try {
-        const params = { descricao: filtroDescricao, mes: filtroMes, ano: filtroAno, tipoId: filtroTipoId || undefined };
+    useEffect(() => {
+      let ativo = true;
+      const paramsDespesas = {
+        descricao: filtroDescricao,
+        mes: filtroMes,
+        ano: filtroAno,
+        tipoId: filtroTipoId || undefined,
+      };
+      const paramsProventos = {
+        mes: filtroMes,
+        ano: filtroAno,
+      };
 
-        const [resDespesas, resProventos] = await Promise.all([
-            despesaService.listar(params),
-            proventoService.listar(params)
-          ]);
-
+      Promise.all([
+        despesaService.listar(paramsDespesas),
+        proventoService.listar(paramsProventos),
+      ])
+        .then(([resDespesas, resProventos]) => {
+          if (!ativo) return;
           setDespesas(resDespesas.data);
           setProventos(resProventos.data);
-      } catch (error) {
+        })
+        .catch((error) => {
           console.error("Erro ao buscar dados filtrados:", error);
-      }
-    };
+        });
 
-    const confirmarProjecao = (projecao) => {
-      const edit = projecaoEdits[projecao.id] || {};
+      return () => {
+        ativo = false;
+      };
+    }, [filtroDescricao, filtroMes, filtroAno, filtroTipoId, reloadKey]);
 
-      projecaoService.confirmar(projecao.id, {
-        descricaoReal: edit.descricaoReal,
-        valorReal: Number(edit.valorReal),
-        dataPagamento: new Date().toISOString().split('T')[0],
-      })
-        .then(() => buscarDados())
-        .catch((error) => console.error("Erro ao confirmar projeção:", error));
-    };
-
-    useEffect(() => {
-        buscarDados();
-    }, [filtroDescricao, filtroMes, filtroAno, filtroTipoId]);
+    const recarregarDados = () => setReloadKey((k) => k + 1);
 
     // Esta função agora apenas abre o modal e guarda o ID
     const handleAbrirConfirmacao = (id) => {
@@ -85,10 +81,9 @@ function Despesa() {
 
       despesaService.excluir(id)
         .then(() => {
-          buscarDados();
+          recarregarDados();
         })
         .catch(err => {
-          // Aqui você usaria o seu MessageModal de erro
           console.error("Erro ao deletar:", err);
         });
     };
@@ -114,10 +109,10 @@ function Despesa() {
           setRecorrenteForm({
             descricao: '',
             valorEstimado: '',
-            dataVencimento: hoje,
+            dataVencimento: getHojeLocalIso(),
             tipoId: '',
           });
-          buscarDados();
+          recarregarDados();
         })
         .catch((error) => console.error("Erro ao criar despesa recorrente:", error))
         .finally(() => setSalvandoRecorrente(false));
@@ -261,68 +256,22 @@ function Despesa() {
           </div>
 
           <button 
-            onClick={() => { setFiltroDescricao(''); setFiltroMes(''); setFiltroAno(''); setFiltroTipoId(''); }}
+            type="button"
+            onClick={() => {
+              setFiltroDescricao('');
+              setFiltroMes('');
+              setFiltroAno('');
+              setFiltroTipoId('');
+              sessionStorage.setItem('despesa_filtroDescricao', '');
+              sessionStorage.setItem('despesa_filtroMes', '');
+              sessionStorage.setItem('despesa_filtroAno', '');
+              sessionStorage.setItem('despesa_filtroTipoId', '');
+            }}
             className="text-sm text-blue-600 hover:text-blue-800 font-medium mb-3"
           >
             Limpar
           </button>
         </div>
-
-        {projecoes.length > 0 && (
-          <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
-            <div className="mb-3 flex items-start gap-3">
-              <div className="rounded-lg bg-amber-100 p-2 text-amber-700">
-                <Bell size={20} />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-amber-900">Despesas projetadas para pagar</h2>
-                <p className="text-xs text-amber-700">
-                  Confira os dados e confirme o pagamento para registrar a despesa real.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {projecoes.map((p) => (
-                <div key={p.id} className="grid gap-3 rounded-lg border border-amber-100 bg-white p-3 md:grid-cols-[1fr_140px_auto] md:items-end">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase text-gray-500">Descrição</label>
-                    <input
-                      type="text"
-                      value={projecaoEdits[p.id]?.descricaoReal || ''}
-                      onChange={(e) => handleProjecaoChange(p.id, 'descricaoReal', e.target.value)}
-                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                    <p className="mt-1 text-xs text-gray-400">
-                      Parcela {p.parcelaAtual}/{p.totalParcelas} - vence em {new Date(p.dataVencimento + 'T00:00:00').toLocaleDateString('pt-BR')}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase text-gray-500">Valor</label>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
-                      value={projecaoEdits[p.id]?.valorReal || ''}
-                      onChange={(e) => handleProjecaoChange(p.id, 'valorReal', e.target.value)}
-                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => confirmarProjecao(p)}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-700"
-                  >
-                    <CheckCircle2 size={18} /> Confirmar
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Tabela Estilizada */}
         <div className="space-y-3 md:hidden">
